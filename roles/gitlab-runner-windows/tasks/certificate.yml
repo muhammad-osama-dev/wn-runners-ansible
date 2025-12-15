@@ -1,0 +1,30 @@
+---
+- name: Create certificates directory
+  win_file:
+    path: "{{ gitlab_runner_install_dir }}\\certs"
+    state: directory
+  when: gitlab_ca_certificate_content != ""
+
+- name: Write CA certificate from content
+  win_copy:
+    content: "{{ gitlab_ca_certificate_content }}"
+    dest: "{{ gitlab_runner_install_dir }}\\certs\\gitlab-ca.crt"
+  when: gitlab_ca_certificate_content != "" and gitlab_ca_certificate_path == ""
+  register: cert_written
+
+- name: Set certificate path variable from content
+  set_fact:
+    gitlab_ca_certificate_path: "{{ gitlab_runner_install_dir }}\\certs\\gitlab-ca.crt"
+  when: gitlab_ca_certificate_content != "" and gitlab_ca_certificate_path == ""
+
+- name: Verify certificate file exists
+  win_stat:
+    path: "{{ gitlab_ca_certificate_path }}"
+  register: cert_file
+  when: gitlab_ca_certificate_path != ""
+
+- name: Fail if certificate file doesn't exist
+  fail:
+    msg: "Certificate file not found at {{ gitlab_ca_certificate_path }}"
+  when: gitlab_ca_certificate_path != "" and not cert_file.stat.exists
+

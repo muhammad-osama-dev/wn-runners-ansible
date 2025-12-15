@@ -1,0 +1,49 @@
+---
+# GitLab Runner Installation Configuration
+gitlab_runner_version: "latest"
+gitlab_runner_install_dir: "C:\\GitLab-Runner"
+gitlab_runner_config_file: "C:\\GitLab-Runner\\config.toml"
+gitlab_runner_service_name: "GitLab Runner"
+
+# GitLab Instance Configuration
+gitlab_url: "https://gitlab.example.com"
+gitlab_registration_token: ""
+
+# Certificate Configuration for Self-Hosted GitLab
+gitlab_ca_certificate_path: ""  # Path to CA certificate file on Windows (e.g., "C:\\certs\\gitlab-ca.crt")
+gitlab_ca_certificate_content: ""  # Base64 encoded CA certificate content (alternative to file path)
+gitlab_skip_tls_verification: false  # Set to true to skip TLS verification (not recommended)
+
+# Runner Registration Configuration
+gitlab_runner_description: "Windows Runner"
+gitlab_runner_tags: ["windows"]
+gitlab_runner_executor: "shell"  # Options: shell, docker-windows, docker, kubernetes, etc.
+gitlab_runner_run_untagged: true
+gitlab_runner_locked: false
+gitlab_runner_access_level: "not_protected"  # Options: not_protected, ref_protected
+
+# Runner Execution Configuration
+gitlab_runner_concurrent: 1
+gitlab_runner_check_interval: 0
+gitlab_runner_request_concurrency: 1
+
+# Executor-specific Configuration
+# For shell executor
+gitlab_runner_shell: "powershell"  # Options: powershell, cmd
+
+# For docker-windows executor
+gitlab_runner_docker_image: ""
+gitlab_runner_docker_privileged: false
+gitlab_runner_docker_disable_cache: false
+gitlab_runner_docker_volumes: []
+gitlab_runner_docker_network_mode: ""
+
+# For docker executor (if using Docker on Windows)
+gitlab_runner_docker_host: "npipe:////./pipe/docker_engine"
+gitlab_runner_docker_tls_verify: false
+gitlab_runner_docker_cert_path: ""
+
+# Service Configuration
+gitlab_runner_service_user: "NT AUTHORITY\\SYSTEM"
+gitlab_runner_service_start_mode: "auto"
+

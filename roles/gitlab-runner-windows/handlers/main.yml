@@ -1,0 +1,13 @@
+---
+- name: restart gitlab runner
+  win_service:
+    name: "{{ gitlab_runner_service_name }}"
+    state: restarted
+
+- name: reload gitlab runner
+  win_shell: |
+    cd {{ gitlab_runner_install_dir }}
+    .\gitlab-runner.exe exec reload
+  args:
+    executable: powershell
+

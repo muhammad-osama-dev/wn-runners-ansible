@@ -1,0 +1,6 @@
+---
+# Ansible collection requirements for Windows management
+collections:
+  - name: ansible.windows
+    version: ">=1.0.0"
+

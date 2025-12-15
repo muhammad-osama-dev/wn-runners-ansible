@@ -1,0 +1,36 @@
+---
+# Example group_vars file for Windows runners
+# Copy this to group_vars/windows_runners.yml and customize
+
+# GitLab Instance Configuration
+gitlab_url: "https://gitlab.example.com"  # Or set in CI/CD variable GITLAB_URL
+# gitlab_registration_token set via CI/CD variable GITLAB_RUNNER_REGISTRATION_TOKEN
+
+# Certificate Configuration for Self-Hosted GitLab
+# Set via CI/CD variables: GITLAB_CA_CERTIFICATE_PATH or GITLAB_CA_CERTIFICATE_CONTENT
+# Option 1: Provide certificate file path (certificate must already exist on Windows host)
+# gitlab_ca_certificate_path: "C:\\certs\\gitlab-ca.crt"
+
+# Option 2: Provide certificate content (will be written to runner directory) - set via CI/CD variable
+# Option 3: Skip TLS verification (NOT RECOMMENDED) - set via CI/CD variable GITLAB_SKIP_TLS_VERIFICATION
+
+# Runner Configuration
+gitlab_runner_description: "Windows Runner"
+gitlab_runner_tags: ["windows"]
+gitlab_runner_executor: "shell"  # Options: shell, docker-windows, docker
+
+# Shell Executor Configuration
+gitlab_runner_shell: "powershell"  # Options: powershell, cmd
+
+# Docker Executor Configuration (for docker-windows or docker executor)
+# gitlab_runner_docker_image: "mcr.microsoft.com/windows/servercore:ltsc2022"
+# gitlab_runner_docker_privileged: false
+# gitlab_runner_docker_disable_cache: false
+# gitlab_runner_docker_volumes: []
+# gitlab_runner_docker_host: "npipe:////./pipe/docker_engine"
+
+# Runner Performance
+gitlab_runner_concurrent: 1
+gitlab_runner_check_interval: 0
+gitlab_runner_request_concurrency: 1
+

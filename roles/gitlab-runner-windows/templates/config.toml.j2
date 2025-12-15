@@ -1,0 +1,67 @@
+concurrent = {{ gitlab_runner_concurrent }}
+check_interval = {{ gitlab_runner_check_interval }}
+log_level = "info"
+request_concurrency = {{ gitlab_runner_request_concurrency | default(1) }}
+
+[[runners]]
+  name = "{{ gitlab_runner_description }}"
+  url = "{{ gitlab_url }}"
+  token = "{{ gitlab_runner_token | default('CHANGE_ME_AFTER_REGISTRATION') }}"
+  executor = "{{ gitlab_runner_executor }}"
+  [runners.custom_build_dir]
+  [runners.cache]
+    [runners.cache.s3]
+    [runners.cache.gcs]
+    [runners.cache.azure]
+
+{% if gitlab_runner_executor == "shell" %}
+  shell = "{{ gitlab_runner_shell }}"
+{% endif %}
+
+{% if gitlab_runner_executor == "docker-windows" or gitlab_runner_executor == "docker" %}
+  [runners.docker]
+    tls_verify = {{ gitlab_runner_docker_tls_verify | lower }}
+    image = "{{ gitlab_runner_docker_image | default('mcr.microsoft.com/windows/servercore:ltsc2022') }}"
+    privileged = {{ gitlab_runner_docker_privileged | lower }}
+    disable_cache = {{ gitlab_runner_docker_disable_cache | lower }}
+    {% if gitlab_runner_docker_volumes | default([]) | length > 0 %}
+    volumes = [
+      {% for volume in gitlab_runner_docker_volumes %}"{{ volume }}"{% if not loop.last %},
+      {% endif %}{% endfor %}
+    ]
+    {% endif %}
+    {% if gitlab_runner_docker_network_mode != "" %}
+    network_mode = "{{ gitlab_runner_docker_network_mode }}"
+    {% endif %}
+    {% if gitlab_runner_docker_host != "" %}
+    host = "{{ gitlab_runner_docker_host }}"
+    {% endif %}
+    {% if gitlab_runner_docker_cert_path != "" %}
+    cert_path = "{{ gitlab_runner_docker_cert_path }}"
+    {% endif %}
+    {% if gitlab_runner_executor == "docker-windows" %}
+    pull_policy = "always"
+    {% endif %}
+{% endif %}
+
+{% if gitlab_runner_executor == "kubernetes" %}
+  [runners.kubernetes]
+    host = ""
+    namespace = "default"
+    image = "{{ gitlab_runner_docker_image | default('') }}"
+    privileged = {{ gitlab_runner_docker_privileged | lower }}
+    [runners.kubernetes.pod_security_context]
+    [runners.kubernetes.init_permissions_container_security_context]
+    [runners.kubernetes.build_container_security_context]
+    [runners.kubernetes.helper_container_security_context]
+    [runners.kubernetes.service_container_security_context]
+    [runners.kubernetes.volumes]
+{% endif %}
+
+{% if gitlab_ca_certificate_path != "" %}
+  tls_ca_file = "{{ gitlab_ca_certificate_path }}"
+{% endif %}
+{% if gitlab_skip_tls_verification %}
+  tls_skip_verify = true
+{% endif %}
+

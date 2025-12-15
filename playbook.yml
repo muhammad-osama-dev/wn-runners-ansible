@@ -1,0 +1,6 @@
+---
+- name: Configure Windows GitLab Runners
+  hosts: windows_runners
+  gather_facts: yes
+  roles:
+    - gitlab-runner-windows

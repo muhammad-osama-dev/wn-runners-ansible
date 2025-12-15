@@ -1,0 +1,44 @@
+---
+stages:
+  - configure-runners
+
+variables:
+  ANSIBLE_HOST_KEY_CHECKING: "False"
+
+configure-windows-runners:
+  stage: configure-runners
+  image: 
+    name: cytopia/ansible:latest
+    entrypoint: [""]
+  before_script:
+    - apk add --no-cache openssh-client py3-pip
+    - pip install pywinrm
+    - ansible-galaxy collection install -r requirements.yml
+  script:
+    # Pass sensitive values from CI/CD variables as extra vars
+    - |
+      EXTRA_VARS=""
+      if [ -n "$WINDOWS_RUNNER_PASSWORD" ]; then
+        EXTRA_VARS="$EXTRA_VARS -e ansible_password=$WINDOWS_RUNNER_PASSWORD"
+      fi
+      if [ -n "$GITLAB_RUNNER_REGISTRATION_TOKEN" ]; then
+        EXTRA_VARS="$EXTRA_VARS -e gitlab_registration_token=$GITLAB_RUNNER_REGISTRATION_TOKEN"
+      fi
+      if [ -n "$GITLAB_CA_CERTIFICATE_PATH" ]; then
+        EXTRA_VARS="$EXTRA_VARS -e gitlab_ca_certificate_path='$GITLAB_CA_CERTIFICATE_PATH'"
+      fi
+      if [ -n "$GITLAB_CA_CERTIFICATE_CONTENT" ]; then
+        # For multi-line certificate, use a file or inline with proper escaping
+        echo "$GITLAB_CA_CERTIFICATE_CONTENT" > /tmp/cert_content.txt
+        EXTRA_VARS="$EXTRA_VARS -e gitlab_ca_certificate_content='$(cat /tmp/cert_content.txt | sed 's/"/\\"/g' | sed ':a;N;$!ba;s/\n/\\n/g')'"
+      fi
+      if [ "$GITLAB_SKIP_TLS_VERIFICATION" = "true" ]; then
+        EXTRA_VARS="$EXTRA_VARS -e gitlab_skip_tls_verification=true"
+      fi
+      ansible-playbook -i inventory.yml playbook.yml $EXTRA_VARS
+  only:
+    - main
+    - master
+  when: manual
+  tags:
+    - ansible

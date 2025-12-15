@@ -1,0 +1,167 @@
+---
+- name: Include certificate tasks if certificate is provided
+  include_tasks: certificate.yml
+  when: gitlab_ca_certificate_path != "" or gitlab_ca_certificate_content != ""
+
+- name: Check if GitLab Runner is already installed
+  win_stat:
+    path: "{{ gitlab_runner_install_dir }}\\gitlab-runner.exe"
+  register: runner_installed
+
+- name: Create GitLab Runner directory
+  win_file:
+    path: "{{ gitlab_runner_install_dir }}"
+    state: directory
+  when: not runner_installed.stat.exists
+
+- name: Download GitLab Runner for Windows
+  win_get_url:
+    url: "https://gitlab-runner-downloads.s3.amazonaws.com/{{ gitlab_runner_version }}/binaries/gitlab-runner-windows-amd64.exe"
+    dest: "{{ gitlab_runner_install_dir }}\\gitlab-runner.exe"
+    headers:
+      User-Agent: "Ansible"
+  when: not runner_installed.stat.exists
+  register: runner_download
+
+- name: Install GitLab Runner as Windows service
+  win_shell: |
+    cd {{ gitlab_runner_install_dir }}
+    .\gitlab-runner.exe install --service "{{ gitlab_runner_service_name }}" --user "{{ gitlab_runner_service_user }}" --working-directory "{{ gitlab_runner_install_dir }}" --config "{{ gitlab_runner_config_file }}"
+  args:
+    executable: powershell
+  when: not runner_installed.stat.exists
+  register: runner_install
+
+- name: Check if runner config exists
+  win_stat:
+    path: "{{ gitlab_runner_config_file }}"
+  register: config_exists
+
+- name: Extract runner token from existing config
+  win_shell: |
+    if (Test-Path "{{ gitlab_runner_config_file }}") {
+      $content = Get-Content "{{ gitlab_runner_config_file }}" -Raw
+      if ($content -match 'token = "([^"]+)"') {
+        Write-Output $matches[1]
+      }
+    }
+  args:
+    executable: powershell
+  register: existing_token
+  when: config_exists.stat.exists
+  changed_when: false
+  failed_when: false
+
+- name: Set runner token fact from existing config
+  set_fact:
+    gitlab_runner_token: "{{ existing_token.stdout | trim }}"
+  when: config_exists.stat.exists and existing_token.stdout is defined and existing_token.stdout | trim != ""
+
+- name: Register GitLab Runner
+  win_shell: |
+    cd {{ gitlab_runner_install_dir }}
+    $env:GITLAB_CI_SERVER_URL = "{{ gitlab_url }}"
+    {% if gitlab_ca_certificate_path != "" %}
+    $env:CI_SERVER_TLS_CA_FILE = "{{ gitlab_ca_certificate_path }}"
+    {% elif gitlab_ca_certificate_content != "" %}
+    $certContent = "{{ gitlab_ca_certificate_content }}"
+    $certPath = "{{ gitlab_runner_install_dir }}\gitlab-ca.crt"
+    [System.IO.File]::WriteAllText($certPath, $certContent)
+    $env:CI_SERVER_TLS_CA_FILE = $certPath
+    {% endif %}
+    {% if gitlab_skip_tls_verification %}
+    $env:GITLAB_SKIP_TLS_VERIFY = "true"
+    {% endif %}
+    .\gitlab-runner.exe register `
+      --non-interactive `
+      --url "{{ gitlab_url }}" `
+      --registration-token "{{ gitlab_registration_token }}" `
+      --executor "{{ gitlab_runner_executor }}" `
+      --description "{{ gitlab_runner_description }}" `
+      --tag-list "{{ gitlab_runner_tags | join(',') }}" `
+      --run-untagged="{{ gitlab_runner_run_untagged | lower }}" `
+      --locked="{{ gitlab_runner_locked | lower }}" `
+      --access-level="{{ gitlab_runner_access_level }}" `
+      {% if gitlab_runner_executor == "shell" %}--shell "{{ gitlab_runner_shell }}" {% endif %}
+      {% if gitlab_runner_executor == "docker-windows" or gitlab_runner_executor == "docker" %}--docker-image "{{ gitlab_runner_docker_image | default('') }}" {% endif %}
+      {% if gitlab_ca_certificate_path != "" or gitlab_ca_certificate_content != "" %}--tls-ca-file "$env:CI_SERVER_TLS_CA_FILE" {% endif %}
+  args:
+    executable: powershell
+  when: not config_exists.stat.exists and gitlab_registration_token != ""
+  register: runner_register
+  no_log: true
+  failed_when: false
+
+- name: Fail if registration failed
+  fail:
+    msg: "GitLab Runner registration failed. Check token, URL, and network connectivity."
+  when: not config_exists.stat.exists and (runner_register.rc != 0 or runner_register.stdout is not search("Runner registered"))
+
+- name: Wait for config file to be created after registration
+  win_stat:
+    path: "{{ gitlab_runner_config_file }}"
+  register: config_after_registration
+  when: runner_register.changed | default(false)
+  until: config_after_registration.stat.exists
+  retries: 5
+  delay: 2
+
+- name: Extract runner token after registration
+  win_shell: |
+    if (Test-Path "{{ gitlab_runner_config_file }}") {
+      $content = Get-Content "{{ gitlab_runner_config_file }}" -Raw
+      if ($content -match 'token = "([^"]+)"') {
+        Write-Output $matches[1]
+      }
+    }
+  args:
+    executable: powershell
+  register: registered_token
+  when: runner_register.changed | default(false)
+  changed_when: false
+  failed_when: false
+
+- name: Set runner token fact after registration
+  set_fact:
+    gitlab_runner_token: "{{ registered_token.stdout | trim }}"
+  when: runner_register.changed | default(false) and registered_token.stdout is defined and registered_token.stdout | trim != ""
+
+- name: Ensure runner token is set
+  set_fact:
+    gitlab_runner_token: "{{ gitlab_runner_token | default('') }}"
+
+- name: Template config.toml (updates configuration while preserving token)
+  template:
+    src: config.toml.j2
+    dest: "{{ gitlab_runner_config_file }}"
+    backup: yes
+  notify: restart gitlab runner
+  when: gitlab_runner_token != ""
+
+- name: Start GitLab Runner service
+  win_service:
+    name: "{{ gitlab_runner_service_name }}"
+    state: started
+    start_mode: "{{ gitlab_runner_service_start_mode }}"
+
+- name: Verify GitLab Runner service is running
+  win_service:
+    name: "{{ gitlab_runner_service_name }}"
+  register: service_status
+
+- name: Display service status
+  debug:
+    msg: "GitLab Runner service is {{ service_status.status.state }}"
+
+- name: Display runner status
+  win_shell: |
+    cd {{ gitlab_runner_install_dir }}
+    .\gitlab-runner.exe status
+  args:
+    executable: powershell
+  register: runner_status
+
+- name: Show runner status output
+  debug:
+    var: runner_status.stdout_lines
+
